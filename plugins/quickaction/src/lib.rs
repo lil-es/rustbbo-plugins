@@ -1,5 +1,6 @@
 use plugins::prelude::*;
 
+const WINDOW_NAME: &str = "Quick";
 const DEFAULT_ACTIONS: [u8; 9] = [0, 1, 2, 5, 3, 7, 6, 4, 8];
 const DEFAULT_DANCE_TOP: [u8; 3] = [0, 1, 2];
 const DEFAULT_DANCE_BOTTOM: [u8; 2] = [3, 4];
@@ -19,9 +20,9 @@ enum Group {
 struct QuickAction {
     /// Keep the panel closed when entering a room.
     stay_closed: bool,
-    /// Saved order of the 9 action buttons (Sentar..Pulgar).
+    /// Saved order of the 9 action buttons (Sit..Thumbs Up).
     action_order: Vec<u8>,
-    /// Saved order of the top dance row (Norm, Pogo, Parar).
+    /// Saved order of the top dance row (Normal, Pogo, Stop).
     dance_top_order: Vec<u8>,
     /// Saved order of the bottom dance row (Rollie, Duck).
     dance_bottom_order: Vec<u8>,
@@ -51,6 +52,10 @@ impl QuickAction {
         }
     }
 
+    fn is_selected(&self, group: Group, pos: usize) -> bool {
+        self.editing_order && self.selected_slot == Some((group, pos))
+    }
+
     fn swap_or_select(&mut self, group: Group, pos: usize) {
         match self.selected_slot {
             Some((sel_group, sel_pos)) if sel_group == group => {
@@ -69,6 +74,22 @@ impl QuickAction {
             Group::DanceTop => &mut self.dance_top_order,
             Group::DanceBottom => &mut self.dance_bottom_order,
             Group::Signs => &mut self.sign_order,
+        }
+    }
+
+    fn button_style(&self, base: u32, border: u32, ink: u32, selected: bool) -> Style {
+        if selected {
+            Style::new()
+                .color(Color::of(0x4A3A14))
+                .border(Color::of(0xF5A623), 1)
+                .round(4)
+                .ink(Color::of(0xFEF08A))
+        } else {
+            Style::new()
+                .color(Color::of(base))
+                .border(Color::of(border), 1)
+                .round(4)
+                .ink(Color::of(ink))
         }
     }
 
@@ -146,70 +167,115 @@ impl QuickAction {
     }
 
     fn draw_action_button(&mut self, ui: &mut Ui, pos: usize, id: u8) {
-        let (img, tip) = match id {
-            0 => (image!("btn_sit.png"), "Sit"),
-            1 => (image!("btn_stand.png"), "Stand"),
-            2 => (image!("btn_wave.png"), "Wave"),
-            3 => (image!("btn_kiss.png"), "Kiss (HC/VIP)"),
-            4 => (image!("btn_sixseven.png"), "67 (HC/VIP)"),
-            5 => (image!("btn_laugh.png"), "Laugh (HC/VIP)"),
-            6 => (image!("btn_idle.png"), "Idle (ZzZ)"),
-            7 => (image!("btn_jump.png"), "Jump (HC/VIP)"),
-            8 => (image!("btn_thumbs.png"), "Thumbs Up"),
+        let (img, label, tip) = match id {
+            0 => (image!("ic_sit.png"), "Sit", "Sit"),
+            1 => (image!("ic_stand.png"), "Stand", "Stand"),
+            2 => (image!("ic_wave.png"), "Wave", "Wave"),
+            3 => (image!("ic_kiss.png"), "Kiss", "Kiss (HC/VIP)"),
+            4 => (image!("ic_sixseven.png"), "67", "67 (HC/VIP)"),
+            5 => (image!("ic_laugh.png"), "Laugh", "Laugh (HC/VIP)"),
+            6 => (image!("ic_idle.png"), "Idle", "Idle (ZzZ)"),
+            7 => (image!("ic_jump.png"), "Jump", "Jump (HC/VIP)"),
+            8 => (image!("ic_thumbs.png"), "Thumbs Up", "Thumbs Up"),
             _ => return,
         };
-        if ui.image(img).tip(tip).clicked() {
+        let style = self.button_style(0x2B303A, 0x3E4552, 0xFFFFFF, self.is_selected(Group::Actions, pos));
+        if ui.button(label).icon(img).tip(tip).style(style).clicked() {
             self.handle_action_click(pos, id);
         }
     }
 
     fn draw_dance_top_button(&mut self, ui: &mut Ui, pos: usize, id: u8) {
-        let (img, tip) = match id {
-            0 => (image!("dance_normal.png"), "Normal"),
-            1 => (image!("dance_pogo.png"), "Pogo Mogo (HC)"),
-            2 => (image!("dance_stop.png"), "Stop dance"),
+        let (label, tip, is_stop) = match id {
+            0 => ("Norm", "Normal", false),
+            1 => ("Pogo", "Pogo Mogo (HC)", false),
+            2 => ("Stop", "Stop dance", true),
             _ => return,
         };
-        if ui.image(img).tip(tip).clicked() {
+        let (bg, border) = if is_stop {
+            (0xA61E2A, 0xD93845)
+        } else {
+            (0x2B303A, 0x3E4552)
+        };
+        let style = self.button_style(bg, border, 0xFFFFFF, self.is_selected(Group::DanceTop, pos));
+        if ui.button(label).tip(tip).style(style).clicked() {
             self.handle_dance_top_click(pos, id);
         }
     }
 
     fn draw_dance_bottom_button(&mut self, ui: &mut Ui, pos: usize, id: u8) {
-        let (img, tip) = match id {
-            3 => (image!("dance_rollie.png"), "Rollie (HC)"),
-            4 => (image!("dance_duck.png"), "Duck Funk (HC)"),
+        let (label, tip) = match id {
+            3 => ("Rollie", "Rollie (HC)"),
+            4 => ("Duck", "Duck Funk (HC)"),
             _ => return,
         };
-        if ui.image(img).tip(tip).clicked() {
+        let style = self.button_style(0x2B303A, 0x3E4552, 0xFFFFFF, self.is_selected(Group::DanceBottom, pos));
+        if ui.button(label).tip(tip).style(style).clicked() {
             self.handle_dance_bottom_click(pos, id);
         }
     }
 
     fn draw_sign_button(&mut self, ui: &mut Ui, pos: usize, id: u8) {
-        let (img, tip) = match id {
-            0 => (image!("sign_1.png"), "1"),
-            1 => (image!("sign_2.png"), "2"),
-            2 => (image!("sign_3.png"), "3"),
-            3 => (image!("sign_4.png"), "4"),
-            4 => (image!("sign_5.png"), "5"),
-            5 => (image!("sign_6.png"), "6"),
-            6 => (image!("sign_7.png"), "7"),
-            7 => (image!("sign_8.png"), "8"),
-            8 => (image!("sign_9.png"), "9"),
-            9 => (image!("sign_10.png"), "10"),
-            10 => (image!("sign_0.png"), "0"),
-            11 => (image!("sign_smile.png"), ":)"),
-            12 => (image!("sign_skull.png"), "Skull"),
-            13 => (image!("sign_heart.png"), "Heart"),
-            14 => (image!("sign_yellow.png"), "Yellow Card"),
-            15 => (image!("sign_red.png"), "Red Card"),
-            16 => (image!("sign_ball.png"), "Football"),
-            17 => (image!("sign_excl.png"), "!"),
-            _ => return,
+        let selected = self.is_selected(Group::Signs, pos);
+        let clicked = match id {
+            0..=10 => {
+                let text = match id {
+                    0 => "1",
+                    1 => "2",
+                    2 => "3",
+                    3 => "4",
+                    4 => "5",
+                    5 => "6",
+                    6 => "7",
+                    7 => "8",
+                    8 => "9",
+                    9 => "10",
+                    _ => "0",
+                };
+                let style = self.button_style(0x2B303A, 0x3E4552, 0xFFFFFF, selected);
+                ui.button(text).style(style).clicked()
+            }
+            11 => {
+                let style = self.button_style(0x2B303A, 0x3E4552, 0xFFFFFF, selected);
+                ui.button("").icon(image!("ic_smile.png")).tip("Smile").style(style).clicked()
+            }
+            12 => {
+                let style = self.button_style(0x2B303A, 0x3E4552, 0xFFFFFF, selected);
+                ui.button("").icon(image!("ic_skull.png")).tip("Skull").style(style).clicked()
+            }
+            13 => {
+                let style = self.button_style(0xC2255C, 0xE64980, 0xFFFFFF, selected);
+                ui.button("").icon(image!("ic_heart.png")).tip("Heart").style(style).clicked()
+            }
+            14 => {
+                let style = self.button_style(0xD9920B, 0xF5B638, 0x111318, selected);
+                ui.button("").icon(image!("ic_yellow.png")).tip("Yellow Card").style(style).clicked()
+            }
+            15 => {
+                let style = self.button_style(0xC92A2A, 0xE85959, 0xFFFFFF, selected);
+                ui.button("").icon(image!("ic_red.png")).tip("Red Card").style(style).clicked()
+            }
+            16 => {
+                let style = self.button_style(0x2B303A, 0x3E4552, 0xFFFFFF, selected);
+                ui.button("").icon(image!("ic_ball.png")).tip("Football").style(style).clicked()
+            }
+            17 => {
+                let style = self.button_style(0x1D8A4E, 0x2FB36B, 0xFFFFFF, selected);
+                ui.button("!").tip("Exclamation").style(style).clicked()
+            }
+            _ => false,
         };
-        if ui.image(img).tip(tip).clicked() {
+        if clicked {
             self.handle_sign_click(pos, id);
+        }
+    }
+}
+
+#[events]
+impl Events for QuickAction {
+    fn room_entered(&mut self, _: &RoomEntered) {
+        if self.stay_closed {
+            Windows.show(WINDOW_NAME, false);
         }
     }
 }
@@ -224,12 +290,28 @@ impl QuickAction {
         self.ensure_orders();
 
         // Top pencil edit bar: click once to enter reorder mode, again to confirm.
-        let (edit_img, edit_tip) = if self.editing_order {
-            (image!("btn_edit_on.png"), "Confirm order")
+        let (edit_img, edit_label, edit_style) = if self.editing_order {
+            (
+                image!("ic_check.png"),
+                "Confirm order",
+                Style::new()
+                    .color(Color::of(0xF5A623))
+                    .border(Color::of(0xFBBF24), 1)
+                    .round(4)
+                    .ink(Color::of(0x111318)),
+            )
         } else {
-            (image!("btn_edit.png"), "Edit order")
+            (
+                image!("ic_edit.png"),
+                "Edit order",
+                Style::new()
+                    .color(Color::of(0x20242B))
+                    .border(Color::of(0x383E4A), 1)
+                    .round(4)
+                    .ink(Color::of(0xE2E8F0)),
+            )
         };
-        if ui.image(edit_img).tip(edit_tip).clicked() {
+        if ui.button(edit_label).icon(edit_img).style(edit_style).clicked() {
             self.editing_order = !self.editing_order;
             self.selected_slot = None;
         }
@@ -242,8 +324,17 @@ impl QuickAction {
 
         ui.separator();
 
-        // Bailes section header above the 3+2 dance rows.
-        ui.image(image!("lbl_dances.png")).tip("Dances");
+        // Dances section header (translated text + music note icon).
+        ui.boxed(|ui| {
+            ui.row(|ui| {
+                ui.image(image!("ic_music.png"));
+                ui.text("Dances");
+            });
+        })
+        .color(Color::of(0x2E223E))
+        .border(Color::of(0x6D4FA8))
+        .round(4)
+        .padding(4);
 
         let dance_top = self.dance_top_order.clone();
         ui.row(|ui| {
@@ -263,8 +354,7 @@ impl QuickAction {
 
         // Signs 2x9 grid.
         let signs = self.sign_order.clone();
-        for pair in signs.chunks(2).enumerate() {
-            let (row_idx, chunk) = pair;
+        for (row_idx, chunk) in signs.chunks(2).enumerate() {
             ui.row(|ui| {
                 for (offset, &id) in chunk.iter().enumerate() {
                     self.draw_sign_button(ui, row_idx * 2 + offset, id);
@@ -305,13 +395,6 @@ mod tests {
     }
 
     #[test]
-    fn permutation_validator_rejects_duplicates() {
-        assert!(is_permutation(&DEFAULT_ACTIONS, DEFAULT_ACTIONS.len()));
-        assert!(!is_permutation(&[0, 0, 1, 2, 3, 4, 5, 6, 7], 9));
-        assert!(!is_permutation(&[0, 1, 2], 9));
-    }
-
-    #[test]
     fn reorder_swaps_two_slots_in_same_group() {
         let mut qa = QuickAction::default();
         qa.ensure_orders();
@@ -321,5 +404,29 @@ mod tests {
         assert_eq!(qa.action_order[0], 8);
         assert_eq!(qa.action_order[8], 0);
         assert!(qa.selected_slot.is_none());
+    }
+
+    #[test]
+    fn permutation_validator_rejects_duplicates() {
+        assert!(is_permutation(&DEFAULT_ACTIONS, DEFAULT_ACTIONS.len()));
+        assert!(!is_permutation(&[0, 0, 1, 2, 3, 4, 5, 6, 7], 9));
+        assert!(!is_permutation(&[0, 1, 2], 9));
+    }
+
+    #[test]
+    fn stay_closed_hides_window_on_room_enter() {
+        let mut client = Client::with(QuickAction {
+            stay_closed: true,
+            ..QuickAction::default()
+        });
+        client.enters("Lobby");
+        assert!(client.did(|| Windows.show(WINDOW_NAME, false)));
+    }
+
+    #[test]
+    fn window_stays_open_when_stay_closed_is_off() {
+        let mut client = Client::with(QuickAction::default());
+        client.enters("Lobby");
+        assert!(!client.did(|| Windows.show(WINDOW_NAME, false)));
     }
 }
